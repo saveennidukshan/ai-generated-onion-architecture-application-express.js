@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { createPublicKey } from "node:crypto";
-import { jwtVerify, type KeyLike } from "jose";
+import { jwtVerify, type KeyInput } from "jose";
 import type {
   AccessTokenVerifier,
   AuthenticatedPrincipal,
@@ -8,7 +8,7 @@ import type {
 import { UnauthorizedError } from "../../application/errors/request.errors.js";
 
 export class JoseAccessTokenVerifier implements AccessTokenVerifier {
-  private readonly publicKey: KeyLike;
+  private readonly publicKey: KeyInput;
 
   constructor(
     publicKeyPath: string,
@@ -31,9 +31,13 @@ export class JoseAccessTokenVerifier implements AccessTokenVerifier {
         audience: this.audience,
       });
 
-      const isUuid = typeof payload.sub === "string" &&
-        /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(payload.sub);
-      if (!isUuid || payload.type !== "access") {
+      if (
+        typeof payload.sub !== "string" ||
+        !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(
+          payload.sub,
+        ) ||
+        payload.type !== "access"
+      ) {
         throw new UnauthorizedError("The supplied token is not a valid access token.");
       }
 
