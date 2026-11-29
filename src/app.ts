@@ -1,7 +1,7 @@
 import express, { type Express, type Response } from "express";
 import helmet from "helmet";
 import cors from "cors";
-import pinoHttp from "pino-http";
+import { pinoHttp } from "pino-http";
 import type { Logger } from "pino";
 import type { PostsController } from "./modules/posts/presentation/http/controllers/posts.controller.js";
 import { createPostsRouter } from "./modules/posts/presentation/http/posts.routes.js";
