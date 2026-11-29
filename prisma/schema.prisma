@@ -1,0 +1,40 @@
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum PostStatus {
+  DRAFT
+  PUBLISHED
+  ARCHIVED
+
+  @@map("post_status")
+}
+
+model Post {
+  id              String     @id @db.Uuid
+  authorId        String     @map("author_id") @db.Uuid
+  title           String     @db.VarChar(160)
+  slug            String     @unique(map: "posts_slug_key") @db.VarChar(180)
+  slugLocked      Boolean    @default(false) @map("slug_locked")
+  excerpt         String?    @db.VarChar(320)
+  content         String     @db.Text
+  coverImageUrl   String?    @map("cover_image_url") @db.VarChar(2048)
+  status          PostStatus @default(DRAFT)
+  seoTitle        String?    @map("seo_title") @db.VarChar(70)
+  seoDescription  String?    @map("seo_description") @db.VarChar(160)
+  publishedAt     DateTime?  @map("published_at") @db.Timestamptz(3)
+  archivedAt      DateTime?  @map("archived_at") @db.Timestamptz(3)
+  version         Int        @default(1)
+  createdAt       DateTime   @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt       DateTime   @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@index([status, publishedAt(sort: Desc), id(sort: Desc)], map: "posts_public_feed_idx")
+  @@index([authorId, updatedAt(sort: Desc), id(sort: Desc)], map: "posts_author_updated_idx")
+  @@index([authorId, status], map: "posts_author_status_idx")
+  @@map("posts")
+}

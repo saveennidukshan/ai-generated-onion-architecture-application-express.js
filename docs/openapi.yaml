@@ -1,0 +1,223 @@
+openapi: 3.1.0
+info:
+  title: Blog Posts API
+  version: 1.0.0
+  description: Posts module reference API. Auth tokens are issued by a separate Auth API.
+servers:
+  - url: http://localhost:3000/api/v1
+security: []
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+  parameters:
+    IfMatch:
+      name: If-Match
+      in: header
+      required: true
+      description: Strong ETag returned by the last read or mutation, for example "3".
+      schema:
+        type: string
+        pattern: '^"[1-9][0-9]*"$'
+  schemas:
+    PostStatus:
+      type: string
+      enum: [DRAFT, PUBLISHED, ARCHIVED]
+    CreatePost:
+      type: object
+      additionalProperties: false
+      required: [title, content]
+      properties:
+        title: { type: string, minLength: 3, maxLength: 160 }
+        content: { type: string, minLength: 1, maxLength: 100000 }
+        excerpt: { type: [string, 'null'], maxLength: 320 }
+        coverImageUrl: { type: [string, 'null'], format: uri, maxLength: 2048 }
+        seoTitle: { type: [string, 'null'], maxLength: 70 }
+        seoDescription: { type: [string, 'null'], maxLength: 160 }
+    UpdatePost:
+      type: object
+      minProperties: 1
+      additionalProperties: false
+      properties:
+        title: { type: string, minLength: 3, maxLength: 160 }
+        content: { type: string, minLength: 1, maxLength: 100000 }
+        excerpt: { type: [string, 'null'], maxLength: 320 }
+        coverImageUrl: { type: [string, 'null'], format: uri, maxLength: 2048 }
+        seoTitle: { type: [string, 'null'], maxLength: 70 }
+        seoDescription: { type: [string, 'null'], maxLength: 160 }
+    Post:
+      type: object
+      required: [id, authorId, title, slug, content, status, version, createdAt, updatedAt]
+      properties:
+        id: { type: string, format: uuid }
+        authorId: { type: string, format: uuid }
+        title: { type: string }
+        slug: { type: string }
+        excerpt: { type: [string, 'null'] }
+        content: { type: string }
+        coverImageUrl: { type: [string, 'null'] }
+        status: { $ref: '#/components/schemas/PostStatus' }
+        seoTitle: { type: [string, 'null'] }
+        seoDescription: { type: [string, 'null'] }
+        publishedAt: { type: [string, 'null'], format: date-time }
+        archivedAt: { type: [string, 'null'], format: date-time }
+        version: { type: integer, minimum: 1 }
+        createdAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time }
+    Error:
+      type: object
+      properties:
+        success: { const: false }
+        message: { type: string }
+        error:
+          type: object
+          properties:
+            code: { type: string }
+            details: {}
+        meta:
+          type: object
+          properties:
+            requestId: { type: string, format: uuid }
+paths:
+  /posts:
+    get:
+      summary: List published posts
+      parameters:
+        - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 50, default: 20 } }
+        - { name: cursor, in: query, schema: { type: string, maxLength: 512 } }
+      responses:
+        '200': { description: Published post page }
+        '400': { description: Invalid query }
+    post:
+      summary: Create a draft post
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CreatePost' }
+      responses:
+        '201': { description: Draft created; response includes ETag and Location headers }
+        '400': { description: Invalid request }
+        '401': { description: Missing or invalid access token }
+        '409': { description: Slug already exists }
+  /posts/mine:
+    get:
+      summary: List the authenticated author's posts
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 50, default: 20 } }
+        - { name: cursor, in: query, schema: { type: string, maxLength: 512 } }
+        - { name: status, in: query, schema: { $ref: '#/components/schemas/PostStatus' } }
+      responses:
+        '200': { description: Author post page }
+        '401': { description: Missing or invalid access token }
+  /posts/slug/{slug}:
+    get:
+      summary: Retrieve a published post by slug
+      parameters:
+        - { name: slug, in: path, required: true, schema: { type: string } }
+      responses:
+        '200': { description: Published post }
+        '404': { description: Post not found }
+  /posts/{id}:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      summary: Retrieve a published post or the authenticated author's own non-published post
+      description: Bearer authentication is optional; when supplied it allows the author to read their own drafts and archived posts.
+      security:
+        - bearerAuth: []
+        - {}
+      responses:
+        '200': { description: Post retrieved; response includes ETag }
+        '404': { description: Post not found }
+    patch:
+      summary: Update a post
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { $ref: '#/components/parameters/IfMatch' }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/UpdatePost' }
+      responses:
+        '200': { description: Post updated; response includes new ETag }
+        '400': { description: Invalid request }
+        '401': { description: Missing or invalid access token }
+        '404': { description: Post not found or not owned by caller }
+        '412': { description: Version does not match }
+        '428': { description: If-Match is required }
+    delete:
+      summary: Permanently delete a post
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { $ref: '#/components/parameters/IfMatch' }
+      responses:
+        '204': { description: Post deleted }
+        '401': { description: Missing or invalid access token }
+        '404': { description: Post not found or not owned by caller }
+        '412': { description: Version does not match }
+        '428': { description: If-Match is required }
+  /posts/{id}/publish:
+    post:
+      summary: Publish a draft post
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+        - { $ref: '#/components/parameters/IfMatch' }
+      responses:
+        '200': { description: Published; response includes new ETag }
+        '401': { description: Missing or invalid access token }
+        '404': { description: Post not found or not owned by caller }
+        '409': { description: Invalid lifecycle transition }
+        '412': { description: Version does not match }
+        '428': { description: If-Match is required }
+  /posts/{id}/unpublish:
+    post:
+      summary: Return a published post to draft
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+        - { $ref: '#/components/parameters/IfMatch' }
+      responses:
+        '200': { description: Returned to draft }
+        '400': { description: Invalid request or If-Match header }
+        '401': { description: Missing or invalid access token }
+        '404': { description: Post not found or not owned by caller }
+        '409': { description: Invalid lifecycle transition }
+        '412': { description: Version does not match }
+        '428': { description: If-Match is required }
+  /posts/{id}/archive:
+    post:
+      summary: Archive a draft or published post
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+        - { $ref: '#/components/parameters/IfMatch' }
+      responses:
+        '200': { description: Archived }
+        '400': { description: Invalid request or If-Match header }
+        '401': { description: Missing or invalid access token }
+        '404': { description: Post not found or not owned by caller }
+        '409': { description: Invalid lifecycle transition }
+        '412': { description: Version does not match }
+        '428': { description: If-Match is required }
+  /posts/{id}/restore:
+    post:
+      summary: Restore an archived post as a draft
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+        - { $ref: '#/components/parameters/IfMatch' }
+      responses:
+        '200': { description: Restored as draft }
+        '400': { description: Invalid request or If-Match header }
+        '401': { description: Missing or invalid access token }
+        '404': { description: Post not found or not owned by caller }
+        '409': { description: Invalid lifecycle transition }
+        '412': { description: Version does not match }
+        '428': { description: If-Match is required }

@@ -1,0 +1,15 @@
+node_modules
+npm-debug.log
+.env
+.env.*
+!.env.example
+.secrets
+.git
+.gitignore
+coverage
+dist
+README.md
+tests
+docs
+.github
+*.zip
